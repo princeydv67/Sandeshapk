@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  
+  --color-whatsapp-green: #00a884;
+  --color-whatsapp-teal: #008069;
+  --color-whatsapp-dark-green: #1ba854;
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #111b21;
+  
+  --sidebar-bg: #ffffff;
+  --chat-bg: #efeae2;
+  --message-in: #ffffff;
+  --message-out: #dcf8c6;
+  --border-color: #f0f2f5;
+}
+
+:root.dark {
+  --background: #111b21;
+  --foreground: #e9edef;
+  
+  --sidebar-bg: #111b21;
+  --chat-bg: #0b141a;
+  --message-in: #202c33;
+  --message-out: #005c4b;
+  --border-color: #222d34;
+}
+
+@layer base {
+  html, body, #root {
+    @apply h-full w-full overflow-hidden fixed inset-0 font-sans;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    overscroll-behavior-y: none;
+    background-color: var(--background);
+    color: var(--foreground);
+    transition: background-color 0.2s, color 0.2s;
+  }
+
+  /* Allow selection for messages and inputs only */
+  input, textarea, [contenteditable="true"], .selectable {
+    user-select: text;
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(134, 150, 160, 0.28);
+  border-radius: 10px;
+}
+
+.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.hide-scrollbar,
+.no-scrollbar {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;  /* Firefox */
+}
+
+.hide-scrollbar::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a user in the Sandesh messaging app.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "status": { "type": "string", "description": "e.g., 'Available', 'At work'" },
+        "lastSeen": { "type": "number" },
+        "isOnline": { "type": "boolean" },
+        "phoneNumber": { "type": "string" }
+      },
+      "required": ["uid"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A conversation between users, a group, or a community.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "participants": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "UIDs of users in this chat"
+        },
+        "admins": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "UIDs of group or community admins"
+        },
+        "adminOnly": { "type": "boolean" },
+        "inviteCode": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "lastMessageAt": { "type": "number" },
+        "type": { "type": "string", "enum": ["private", "group", "community"] },
+        "groupName": { "type": "string" },
+        "description": { "type": "string" },
+        "disappearingDuration": { "type": "number" },
+        "unreadCount": { "type": "object" },
+        "lastSenderId": { "type": "string" },
+        "typing": { "type": "array", "items": { "type": "string" }, "description": "UIDs of users currently typing" },
+        "createdAt": { "type": "number" },
+        "createdBy": { "type": "string" }
+      }
+    },
+    "GroupInvite": {
+      "title": "GroupInvite",
+      "description": "Shareable invite link record allowing invited Sandesh users to preview and join a group.",
+      "type": "object",
+      "properties": {
+        "inviteCode": { "type": "string" },
+        "chatId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "description": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "participantCount": { "type": "number" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["inviteCode", "chatId", "groupName", "createdBy", "createdAt", "active"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "An individual message within a chat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "senderId": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "type": { "type": "string", "enum": ["text", "image", "video", "audio", "file", "system"] },
+        "readBy": { "type": "array", "items": { "type": "string" } },
+        "reactions": { "type": "object", "description": "Keyed by emoji, value is array of userIds" }
+      },
+      "required": ["senderId", "text", "timestamp"]
+    },
+    "Call": {
+      "title": "Call",
+      "description": "Represents a voice or video call request and session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "callerId": { "type": "string" },
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "type": { "type": "string", "enum": ["voice", "video"] },
+        "status": { "type": "string", "enum": ["requesting", "ongoing", "ended", "rejected"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["callerId", "participants", "type", "status", "createdAt"]
+    },
+    "CallSignal": {
+      "title": "CallSignal",
+      "description": "WebRTC signaling messages between participants.",
+      "type": "object",
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "signal": { "type": "object" },
+        "type": { "type": "string", "enum": ["offer", "answer"] },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["from", "to", "signal", "type", "timestamp"]
+    },
+    "StatusPost": {
+      "title": "StatusPost",
+      "description": "Transient status update",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "content": { "type": "string" },
+        "type": { "type": "string", "enum": ["text", "image"] },
+        "caption": { "type": "string" },
+        "backgroundColor": { "type": "string" },
+        "fontStyle": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "expiresAt": { "type": "number" },
+        "viewers": { "type": "array", "items": { "type": "string" } },
+        "reactions": { "type": "object" }
+      },
+      "required": ["userId", "content", "type", "createdAt", "expiresAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "A contact in the user's address book.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "photoURL": { "type": "string" },
+        "syncedToPhone": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["firstName", "createdAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Personal task item owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "userId": { "type": "string" }
+      },
+      "required": ["title", "completed", "createdAt", "userId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Public user profiles and presence."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": "Contact",
+      "description": "User's personal contacts list."
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Conversation metadata including group roles and invite code."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages and system activity notices for a specific chat."
+    },
+    "/group_invites/{inviteCode}": {
+      "schema": "GroupInvite",
+      "description": "Shareable invite codes mapping to group or community chats."
+    },
+    "/calls/{callId}": {
+      "schema": "Call",
+      "description": "Real-time call requests and sessions."
+    },
+    "/calls/{callId}/signals/{signalId}": {
+      "schema": "CallSignal",
+      "description": "Peer-to-peer signals for participants."
+    },
+    "/status_posts/{statusId}": {
+      "schema": "StatusPost",
+      "description": "Transient status updates."
+    },
+    "/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Personal user tasks."
+    }
+  }
+}
