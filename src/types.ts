@@ -80,6 +80,17 @@ export interface IceCandidate {
   candidate: any;
 }
 
+export interface PollOption {
+  id: string;
+  text: string;
+  votes: string[];
+}
+
+export interface PollData {
+  question: string;
+  options: PollOption[];
+}
+
 export interface Message {
   id: string;
   senderId: string;
@@ -98,6 +109,8 @@ export interface Message {
   isEdited?: boolean;
   updatedAt?: number;
   replyTo?: { id: string; text: string; senderId: string; senderName?: string; type: string; mediaUrl?: string };
+  poll?: PollData;
+  isPinned?: boolean;
 }
 
 export interface StatusPost {

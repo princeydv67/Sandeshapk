@@ -24,7 +24,7 @@ import {
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { handleFirestoreError, OperationType } from '../services/firestore';
 import { Message, UserProfile, Chat } from '../types';
-import { Send, Plus, Smile, MoreVertical, Search, Phone, Video, CheckCheck, FileIcon, X, Loader2, Image as ImageIcon, Mic, Paperclip, Camera, ChevronDown, Lock, ArrowLeft, Trash2, Star, Pin, PinOff, Share2, Check, Pencil, Download, Eye, Info, Maximize2, Film, Play, Pause, Clock, Sparkles } from 'lucide-react';
+import { Send, Plus, Smile, MoreVertical, Search, Phone, Video, CheckCheck, FileIcon, X, Loader2, Image as ImageIcon, Mic, Paperclip, Camera, ChevronDown, Lock, ArrowLeft, Trash2, Star, Pin, PinOff, Share2, Check, Pencil, Download, Eye, Info, Maximize2, Film, Play, Pause, Clock, Sparkles, BarChart3 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { format, isToday, isYesterday } from 'date-fns';
 import { cn } from '../lib/utils';
@@ -36,6 +36,7 @@ import remarkGfm from 'remark-gfm';
 import { ChatDetailsDrawer } from './ChatDetailsDrawer';
 import { MediaLightbox, getMediaKind, useChatMedia } from './ChatMediaSection';
 import { useTheme } from '../context/ThemeContext';
+import { WALLPAPER_PRESETS } from './SettingsSubviews';
 
 interface ChatAreaProps {
   chatId: string;
@@ -96,6 +97,99 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const previousMessageCountRef = useRef(0);
   const { mediaItems: chatMediaItems } = useChatMedia(chatId, profile?.uid);
+
+  const [wallpaper, setWallpaper] = useState<string>(() => {
+    return localStorage.getItem('sandesh_chat_wallpaper') || 'classic-doodle';
+  });
+
+  useEffect(() => {
+    const handleWallpaperChange = () => {
+      setWallpaper(localStorage.getItem('sandesh_chat_wallpaper') || 'classic-doodle');
+    };
+    window.addEventListener('storage', handleWallpaperChange);
+    window.addEventListener('wallpaper-changed', handleWallpaperChange as EventListener);
+    return () => {
+      window.removeEventListener('storage', handleWallpaperChange);
+      window.removeEventListener('wallpaper-changed', handleWallpaperChange as EventListener);
+    };
+  }, []);
+
+  const currentPreset = WALLPAPER_PRESETS.find(p => p.id === wallpaper) || WALLPAPER_PRESETS[0];
+  const activeBgColor = theme === 'dark' ? currentPreset.darkBg : currentPreset.lightBg;
+
+  const [showPollModal, setShowPollModal] = useState(false);
+
+  const handleCreatePoll = async (question: string, rawOptions: string[]) => {
+    if (!profile) return;
+    const now = Date.now();
+    const options = rawOptions.map((text, idx) => ({
+      id: `opt_${now}_${idx}`,
+      text,
+      votes: []
+    }));
+
+    await addDoc(collection(db, 'chats', chatId, 'messages'), {
+      senderId: profile.uid,
+      text: question,
+      timestamp: now,
+      type: 'text',
+      readBy: [profile.uid],
+      poll: { question, options },
+    });
+
+    await updateDoc(doc(db, 'chats', chatId), {
+      lastMessage: `📊 Poll: ${question}`,
+      lastMessageAt: now,
+      lastSenderId: profile.uid,
+    });
+  };
+
+  const handleVotePoll = async (messageId: string, optionId: string) => {
+    if (!profile) return;
+    try {
+      const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
+      const msgDoc = await getDoc(msgRef);
+      if (!msgDoc.exists()) return;
+      const data = msgDoc.data() as Message;
+      if (!data.poll) return;
+
+      const userId = profile.uid;
+      const updatedOptions = data.poll.options.map(opt => {
+        const hasVotedThis = opt.votes.includes(userId);
+        if (opt.id === optionId) {
+          return {
+            ...opt,
+            votes: hasVotedThis ? opt.votes.filter(id => id !== userId) : [...opt.votes, userId]
+          };
+        } else {
+          return {
+            ...opt,
+            votes: opt.votes.filter(id => id !== userId)
+          };
+        }
+      });
+
+      await updateDoc(msgRef, {
+        poll: {
+          ...data.poll,
+          options: updatedOptions
+        }
+      });
+    } catch (error) {
+      console.error('Error voting on poll:', error);
+    }
+  };
+
+  const handleTogglePin = async (messageId: string, currentIsPinned?: boolean) => {
+    try {
+      const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
+      await updateDoc(msgRef, {
+        isPinned: !currentIsPinned
+      });
+    } catch (error) {
+      console.error('Error toggling pin:', error);
+    }
+  };
 
   const isBotChat = Boolean(
     chat?.participants?.includes(SANDESH_AI_BOT_ID) ||
@@ -160,7 +254,27 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
     }
   }, [chatId]);
 
-  const isAnyPartnerTyping = typingUsers.filter(uid => uid !== profile?.uid).length > 0;
+  const typingPartnerIds = typingUsers.filter(uid => uid !== profile?.uid);
+  const isAnyPartnerTyping = typingPartnerIds.length > 0;
+
+  const typingStatusText = useMemo(() => {
+    if (!isAnyPartnerTyping) return null;
+    if (chat?.type === 'group' || chat?.type === 'community') {
+      const names = typingPartnerIds.map(uid => {
+        if (uid === SANDESH_AI_BOT_ID) return 'Sandesh AI';
+        const partner = partners.find(p => p.uid === uid);
+        return partner?.displayName ? partner.displayName.split(' ')[0] : 'Someone';
+      });
+      if (names.length === 1) {
+        return `${names[0]} is typing...`;
+      } else if (names.length === 2) {
+        return `${names[0]} and ${names[1]} are typing...`;
+      } else {
+        return `${names[0]} and ${names.length - 1} others are typing...`;
+      }
+    }
+    return 'typing...';
+  }, [isAnyPartnerTyping, chat?.type, typingPartnerIds, partners]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -241,8 +355,31 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
       unsubscribeChat();
       unsubscribePartnerChunks.forEach((unsub) => unsub());
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (profile?.uid) {
+        updateDoc(doc(db, 'chats', chatId), {
+          typing: arrayRemove(profile.uid)
+        }).catch(() => {});
+      }
     };
   }, [chatId, profile]);
+
+  useEffect(() => {
+    const handleVisibilityOrUnload = () => {
+      if ((document.hidden || !document.hasFocus()) && profile?.uid && isTyping) {
+        setIsTyping(false);
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        updateDoc(doc(db, 'chats', chatId), {
+          typing: arrayRemove(profile.uid)
+        }).catch(() => {});
+      }
+    };
+    window.addEventListener('beforeunload', handleVisibilityOrUnload);
+    document.addEventListener('visibilitychange', handleVisibilityOrUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleVisibilityOrUnload);
+      document.removeEventListener('visibilitychange', handleVisibilityOrUnload);
+    };
+  }, [chatId, profile, isTyping]);
 
   useEffect(() => {
     if (!profile) return;
@@ -1131,13 +1268,24 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
   const partnerReadReceiptsEnabled = isGroupOrCommunity || partners[0]?.privacySettings?.readReceipts !== false;
 
   return (
-    <div className="flex-1 flex flex-row h-full bg-[#efeae2] dark:bg-[#0b141a] text-[#111b21] dark:text-[#e9edef] relative overflow-hidden transition-colors">
+    <div 
+      className="flex-1 flex flex-row h-full text-[#111b21] dark:text-[#e9edef] relative overflow-hidden transition-colors"
+      style={{ backgroundColor: activeBgColor }}
+    >
       <div className="flex-1 flex flex-col min-w-0 h-full relative overflow-hidden">
       {/* Background Pattern Mask */}
-      <div 
-        className="absolute inset-0 opacity-[0.06] pointer-events-none bg-repeat"
-        style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg width='100' height='20' viewBox='0 0 100 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M21.184 20c.357-.95.763-1.87 1.218-2.756C25.438 12.352 30.697 8.358 36.924 8c5.441-.309 10.51 2.223 13.916 6.368.513.626.973 1.298 1.378 2.008.357.626.666 1.282.924 1.956h2.261c-.244-.9-.553-1.785-.924-2.645-.589-1.37-1.332-2.673-2.228-3.877C48.06 6.643 41.341 3.513 34.025 3.992 27.604 4.415 21.849 8.163 18.232 13.56c-.6.897-1.127 1.849-1.576 2.84-.45-1.047-1.002-2.049-1.65-3.003C11.365 7.915 5.518 4.095-.889 3.553-2.155 3.447-3.41 3.5-4.633 3.69v2.102c.811-.122 1.637-.168 2.47-.134 5.385.222 10.329 2.651 13.725 6.668.563.667 1.054 1.391 1.464 2.156.402.75.748 1.536 1.034 2.348h2.094zM-.059 1.48C-1.531 1.636-2.986 1.89-4.414 2.247v2.164c1.196-.289 2.421-.5 3.663-.63 3.868-.405 7.747.039 11.233 1.296.88.318 1.733.702 2.553 1.134v-2.2c-.754-.378-1.534-.712-2.34-1-.8-.285-1.623-.535-2.46-.745C4.78 1.808 2.44 1.42.06 1.48H-.06z' fill='%238696a0' fill-opacity='1' fill-rule='evenodd'/%3E%3C/svg%3E")` }}
-      ></div>
+      {currentPreset.id === 'classic-doodle' && (
+        <div 
+          className="absolute inset-0 opacity-[0.06] pointer-events-none bg-repeat"
+          style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg width='100' height='20' viewBox='0 0 100 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M21.184 20c.357-.95.763-1.87 1.218-2.756C25.438 12.352 30.697 8.358 36.924 8c5.441-.309 10.51 2.223 13.916 6.368.513.626.973 1.298 1.378 2.008.357.626.666 1.282.924 1.956h2.261c-.244-.9-.553-1.785-.924-2.645-.589-1.37-1.332-2.673-2.228-3.877C48.06 6.643 41.341 3.513 34.025 3.992 27.604 4.415 21.849 8.163 18.232 13.56c-.6.897-1.127 1.849-1.576 2.84-.45-1.047-1.002-2.049-1.65-3.003C11.365 7.915 5.518 4.095-.889 3.553-2.155 3.447-3.41 3.5-4.633 3.69v2.102c.811-.122 1.637-.168 2.47-.134 5.385.222 10.329 2.651 13.725 6.668.563.667 1.054 1.391 1.464 2.156.402.75.748 1.536 1.034 2.348h2.094zM-.059 1.48C-1.531 1.636-2.986 1.89-4.414 2.247v2.164c1.196-.289 2.421-.5 3.663-.63 3.868-.405 7.747.039 11.233 1.296.88.318 1.733.702 2.553 1.134v-2.2c-.754-.378-1.534-.712-2.34-1-.8-.285-1.623-.535-2.46-.745C4.78 1.808 2.44 1.42.06 1.48H-.06z' fill='%238696a0' fill-opacity='1' fill-rule='evenodd'/%3E%3C/svg%3E")` }}
+        ></div>
+      )}
+      {currentPreset.id === 'geometric-dots' && (
+        <div 
+          className="absolute inset-0 opacity-[0.08] pointer-events-none bg-repeat"
+          style={{ backgroundImage: `radial-gradient(circle, #8696a0 1.5px, transparent 1.5px)`, backgroundSize: '24px 24px' }}
+        ></div>
+      )}
 
       {/* Header */}
       {isSelectionMode ? (
@@ -1220,13 +1368,20 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
               </div>
               <p className={cn(
                 "text-[10px] sm:text-[12.5px] truncate transition-colors font-medium h-4",
-                isAnyPartnerTyping ? "text-[#00a884]" :
+                isAnyPartnerTyping ? "text-[#00a884] font-semibold" :
                 (chat?.type === 'private' && partners[0]?.isOnline) ?
                   (partners[0]?.presenceStatus === 'away' ? "text-amber-500" : "text-[#00a884]")
                 : "text-[#667781] dark:text-[#8696a0]"
               )}>
                 {isAnyPartnerTyping ? (
-                  <span className="animate-pulse">typing...</span>
+                  <span className="flex items-center gap-1.5 text-[#00a884]">
+                    <span className="animate-pulse">{typingStatusText}</span>
+                    <span className="inline-flex gap-0.5 items-center">
+                      <span className="w-1 h-1 rounded-full bg-[#00a884] animate-bounce [animation-delay:-0.3s]" />
+                      <span className="w-1 h-1 rounded-full bg-[#00a884] animate-bounce [animation-delay:-0.15s]" />
+                      <span className="w-1 h-1 rounded-full bg-[#00a884] animate-bounce" />
+                    </span>
+                  </span>
                 ) : isGroupOrCommunity ? (
                   partners.length > 0
                     ? `${partners.slice(0, 3).map(p => p.displayName.split(' ')[0]).join(', ')}${partners.length > 3 ? ` +${partners.length - 3}` : ''}, You`
@@ -1407,6 +1562,28 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
         )}
       </AnimatePresence>
 
+      {/* Pinned Messages Banner */}
+      {allMessages.some(m => m.isPinned && !m.isDeleted) && (
+        <div 
+          onClick={() => {
+            const firstPinned = allMessages.find(m => m.isPinned && !m.isDeleted);
+            if (firstPinned) jumpToMessage(firstPinned.id);
+          }}
+          className="bg-[#f0f2f5] dark:bg-[#202c33] border-b border-gray-200 dark:border-white/5 px-4 py-2 flex items-center gap-3 shrink-0 cursor-pointer hover:bg-gray-200/70 dark:hover:bg-[#2a3942] transition-colors z-20 shadow-sm"
+        >
+          <div className="w-7 h-7 rounded-full bg-[#00a884]/10 text-[#00a884] flex items-center justify-center shrink-0">
+            <Pin className="w-4 h-4" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-bold text-[#00a884] uppercase tracking-wider leading-none mb-0.5">Pinned Message</p>
+            <p className="text-[13px] text-[#111b21] dark:text-[#e9edef] truncate font-medium">
+              {allMessages.find(m => m.isPinned && !m.isDeleted)?.poll ? `📊 Poll: ${allMessages.find(m => m.isPinned && !m.isDeleted)?.poll?.question}` : (allMessages.find(m => m.isPinned && !m.isDeleted)?.text || 'Pinned item')}
+            </p>
+          </div>
+          <ChevronDown className="w-4 h-4 text-gray-400 rotate-[-90deg] shrink-0" />
+        </div>
+      )}
+
       {/* Messages */}
       <div 
         ref={scrollContainerRef}
@@ -1536,6 +1713,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
                     sender={sender}
                     isHighlighted={highlightedMessageId === msg.id}
                     onJumpToReply={msg.replyTo?.id ? () => jumpToMessage(msg.replyTo!.id) : undefined}
+                    onVotePoll={(optionId) => handleVotePoll(msg.id, optionId)}
+                    onPin={() => handleTogglePin(msg.id, msg.isPinned)}
                   />
                   )}
                 </React.Fragment>
@@ -1793,6 +1972,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
         )}
       </AnimatePresence>
 
+      {/* Create Poll Modal */}
+      <AnimatePresence>
+        {showPollModal && (
+          <CreatePollModal
+            onClose={() => setShowPollModal(false)}
+            onCreatePoll={handleCreatePoll}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Input / Edit Overlay */}
       <div className="px-2 sm:px-4 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:pb-3 bg-transparent z-10 shrink-0">
         
@@ -1924,6 +2113,19 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
                     className="flex-1 bg-transparent py-2 sm:py-2.5 text-[15px] sm:text-[15.5px] leading-[1.35] outline-none border-none resize-none max-h-32 overflow-y-auto placeholder:text-[#667781] dark:placeholder:text-[#8696a0] min-w-0 text-[#111b21] dark:text-[#e9edef] custom-scrollbar"
                     value={input}
                     onChange={handleInputChange}
+                    onFocus={() => {
+                      if (input.trim().length > 0 && !isTyping) {
+                        setIsTyping(true);
+                        updateTypingState(true);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (isTyping) {
+                        setIsTyping(false);
+                        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+                        updateTypingState(false);
+                      }
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         if (localStorage.getItem('sandesh_enter_to_send') === 'false') {
@@ -1945,6 +2147,15 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ chatId, onBack, onStartCall 
                       aria-label="Attach file"
                     >
                       <Paperclip className="w-5 h-5 rotate-[-45deg]" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPollModal(true)}
+                      className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#00a884] transition-colors"
+                      aria-label="Create poll"
+                      title="Create Poll"
+                    >
+                      <BarChart3 className="w-5 h-5" />
                     </button>
                     {!input.trim() && (
                       <button
@@ -2252,6 +2463,8 @@ const MessageBubble: React.FC<{
   onSelectToggle?: () => void;
   isHighlighted?: boolean;
   onJumpToReply?: () => void;
+  onVotePoll?: (optionId: string) => void;
+  onPin?: () => void;
 }> = ({
   msg,
   isMe,
@@ -2277,6 +2490,8 @@ const MessageBubble: React.FC<{
   onSelectToggle,
   isHighlighted,
   onJumpToReply,
+  onVotePoll,
+  onPin,
 }) => {
   const { profile } = useAuth();
   const [showOptions, setShowOptions] = useState(false);
@@ -2557,6 +2772,18 @@ const MessageBubble: React.FC<{
                   <Star className={cn("w-4 h-4", isStarred ? "fill-[#ffbc00] text-[#ffbc00]" : "text-gray-400")} />
                   {isStarred ? 'Unstar' : 'Star'}
                 </button>
+
+                <button 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPin?.();
+                    setShowOptions(false);
+                  }}
+                  className="w-full text-left px-4 py-2.5 text-sm text-[#111b21] dark:text-[#e9edef] hover:bg-gray-50 dark:hover:bg-[#1c272d] flex items-center gap-3 transition-colors font-medium border-b border-gray-50 dark:border-white/5"
+                >
+                  {msg.isPinned ? <PinOff className="w-4 h-4 text-gray-400" /> : <Pin className="w-4 h-4 text-gray-400" />}
+                  {msg.isPinned ? 'Unpin message' : 'Pin message'}
+                </button>
                 
                 <button 
                   onClick={(e) => {
@@ -2729,6 +2956,57 @@ const MessageBubble: React.FC<{
             "flex flex-col gap-1 min-w-0 max-w-full",
             (mediaKind === 'image' || mediaKind === 'video') && "px-1"
           )}>
+            {msg.poll && (
+              <div className="mt-1 mb-1.5 bg-black/5 dark:bg-white/5 rounded-xl p-3 border border-black/5 dark:border-white/10 space-y-2.5 min-w-[240px]">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[#00a884] shrink-0" />
+                  <p className="font-bold text-[14.5px] text-[#111b21] dark:text-[#e9edef] leading-snug">{msg.poll.question}</p>
+                </div>
+                <div className="space-y-1.5">
+                  {msg.poll.options.map((opt) => {
+                    const totalVotes = msg.poll!.options.reduce((acc, o) => acc + o.votes.length, 0);
+                    const percentage = totalVotes > 0 ? Math.round((opt.votes.length / totalVotes) * 100) : 0;
+                    const hasVoted = opt.votes.includes(profile?.uid || '');
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onVotePoll?.(opt.id);
+                        }}
+                        className={cn(
+                          "w-full text-left relative rounded-xl p-2.5 border transition-all overflow-hidden flex flex-col gap-1 group/opt",
+                          hasVoted
+                            ? "bg-[#00a884]/15 border-[#00a884]"
+                            : "bg-white dark:bg-[#111b21] border-black/10 dark:border-white/10 hover:border-[#00a884]/50"
+                        )}
+                      >
+                        <div className="absolute inset-y-0 left-0 bg-[#00a884]/20 transition-all duration-300 pointer-events-none" style={{ width: `${percentage}%` }} />
+                        <div className="relative z-10 flex items-center justify-between gap-2">
+                          <span className="text-[13.5px] font-semibold text-[#111b21] dark:text-[#e9edef] flex items-center gap-2">
+                            <span className={cn(
+                              "w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors",
+                              hasVoted ? "bg-[#00a884] border-[#00a884] text-white" : "border-gray-400"
+                            )}>
+                              {hasVoted && <Check className="w-3 h-3 stroke-[3]" />}
+                            </span>
+                            {opt.text}
+                          </span>
+                          <span className="text-[11.5px] font-bold text-[#667781] dark:text-[#8696a0] tabular-nums">
+                            {opt.votes.length} ({percentage}%)
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10.5px] text-[#667781] dark:text-[#8696a0] text-right font-medium">
+                  {msg.poll.options.reduce((acc, o) => acc + o.votes.length, 0)} total votes
+                </p>
+              </div>
+            )}
+
             {msg.type === 'text' && (
               <div className="leading-relaxed text-[#111b21] dark:text-[#e9edef] whitespace-pre-wrap break-words min-w-0 max-w-full">
                 <div className="markdown-body prose dark:prose-invert prose-sm max-w-full min-w-0 overflow-hidden prose-p:leading-relaxed prose-p:my-1 prose-pre:bg-[#111b21] prose-pre:text-gray-100 prose-pre:p-3 prose-pre:rounded-lg prose-pre:overflow-x-auto prose-pre:max-w-full prose-code:text-[#00a884] prose-code:bg-[#00a884]/10 prose-code:px-1 prose-code:rounded prose-a:text-[#00a884] prose-a:no-underline hover:prose-a:underline">
@@ -3064,6 +3342,131 @@ const MessageInfoModal: React.FC<{
           </div>
         </div>
       </motion.div>
+    </div>
+  );
+};
+
+const CreatePollModal: React.FC<{
+  onClose: () => void;
+  onCreatePoll: (question: string, options: string[]) => Promise<void>;
+}> = ({ onClose, onCreatePoll }) => {
+  const [question, setQuestion] = useState('');
+  const [options, setOptions] = useState(['', '']);
+  const [creating, setCreating] = useState(false);
+
+  const handleAddOption = () => {
+    if (options.length < 6) {
+      setOptions([...options, '']);
+    }
+  };
+
+  const handleUpdateOption = (index: number, val: string) => {
+    const next = [...options];
+    next[index] = val;
+    setOptions(next);
+  };
+
+  const handleRemoveOption = (index: number) => {
+    if (options.length > 2) {
+      setOptions(options.filter((_, i) => i !== index));
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedQ = question.trim();
+    const validOpts = options.map(o => o.trim()).filter(Boolean);
+    if (!trimmedQ || validOpts.length < 2) return;
+    setCreating(true);
+    try {
+      await onCreatePoll(trimmedQ, validOpts);
+      onClose();
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[260] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+      <form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-white dark:bg-[#233138] rounded-2xl shadow-2xl border border-gray-100 dark:border-white/10 p-6 space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <BarChart3 className="w-5 h-5 text-[#00a884]" />
+            <h3 className="font-semibold text-[#111b21] dark:text-[#e9edef] text-lg">Create Poll</h3>
+          </div>
+          <button type="button" onClick={onClose} className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 text-gray-500">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[#667781] dark:text-[#8696a0] uppercase">Question</label>
+          <input
+            type="text"
+            required
+            autoFocus
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="Ask a question..."
+            className="w-full bg-[#f0f2f5] dark:bg-[#111b21] border border-gray-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-[#111b21] dark:text-[#e9edef] outline-none focus:border-[#00a884]"
+          />
+        </div>
+
+        <div className="space-y-2 max-h-[40vh] overflow-y-auto custom-scrollbar pr-1">
+          <label className="text-xs font-semibold text-[#667781] dark:text-[#8696a0] uppercase">Options</label>
+          {options.map((opt, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <input
+                type="text"
+                required
+                value={opt}
+                onChange={(e) => handleUpdateOption(idx, e.target.value)}
+                placeholder={`Option ${idx + 1}`}
+                className="flex-1 bg-[#f0f2f5] dark:bg-[#111b21] border border-gray-200 dark:border-white/10 rounded-xl px-4 py-2 text-sm text-[#111b21] dark:text-[#e9edef] outline-none focus:border-[#00a884]"
+              />
+              {options.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => handleRemoveOption(idx)}
+                  className="p-2 text-gray-400 hover:text-red-500 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          ))}
+          {options.length < 6 && (
+            <button
+              type="button"
+              onClick={handleAddOption}
+              className="text-xs font-semibold text-[#00a884] hover:underline mt-1 flex items-center gap-1"
+            >
+              <Plus className="w-4 h-4" /> Add option
+            </button>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t dark:border-white/5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl text-sm font-medium text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={creating || !question.trim() || options.filter(o => o.trim()).length < 2}
+            className="px-5 py-2 rounded-xl text-sm font-semibold bg-[#00a884] hover:bg-[#008f6f] disabled:opacity-50 text-white shadow-md transition-colors"
+          >
+            {creating ? 'Creating...' : 'Send Poll'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

@@ -255,7 +255,7 @@ service cloud.firestore {
                     isChatParticipant() &&
                     (
                       // Case 1: Updating reactions, starring, or read status
-                      (incoming().diff(existing()).affectedKeys().hasOnly(['readBy', 'reactions', 'starredBy'])) ||
+                      (incoming().diff(existing()).affectedKeys().hasOnly(['readBy', 'reactions', 'starredBy', 'isPinned', 'poll'])) ||
 
                       // Case 2: Deleting message (only for sender)
                       (existing().senderId == request.auth.uid &&

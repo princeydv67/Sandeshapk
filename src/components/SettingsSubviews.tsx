@@ -28,6 +28,18 @@ import {
 import { Chat, UserProfile } from "../types";
 import { cn } from "../lib/utils";
 
+export const WALLPAPER_PRESETS = [
+  { id: 'classic-doodle', name: 'Classic Doodle', type: 'pattern', lightBg: '#efeae2', darkBg: '#0b141a' },
+  { id: 'geometric-dots', name: 'Geometric Dots', type: 'pattern', lightBg: '#f0f2f5', darkBg: '#111b21' },
+  { id: 'solid-whatsapp', name: 'WhatsApp Teal', type: 'solid', light: '#efeae2', dark: '#0b141a' },
+  { id: 'solid-gray', name: 'Neutral Gray', type: 'solid', light: '#f0f2f5', dark: '#111b21' },
+  { id: 'solid-beige', name: 'Warm Beige', type: 'solid', light: '#fbf8f2', dark: '#182024' },
+  { id: 'solid-ocean', name: 'Ocean Blue', type: 'solid', light: '#e8f4f8', dark: '#0d1b2a' },
+  { id: 'solid-rose', name: 'Sunset Rose', type: 'solid', light: '#fae8e8', dark: '#221215' },
+  { id: 'solid-lavender', name: 'Lavender Mist', type: 'solid', light: '#f3eef8', dark: '#15111c' },
+  { id: 'solid-charcoal', name: 'Midnight Charcoal', type: 'solid', light: '#e2e8f0', dark: '#090d12' },
+];
+
 interface SubviewHeaderProps {
   title: string;
   onBack: () => void;
@@ -125,6 +137,18 @@ export const ChatsSettingsView: React.FC<{
     localStorage.setItem("sandesh_media_visibility", String(next));
   };
 
+  const [selectedWallpaper, setSelectedWallpaper] = useState<string>(() => {
+    return localStorage.getItem("sandesh_chat_wallpaper") || "classic-doodle";
+  });
+
+  const handleSelectWallpaper = (id: string) => {
+    setSelectedWallpaper(id);
+    localStorage.setItem("sandesh_chat_wallpaper", id);
+    window.dispatchEvent(new Event("wallpaper-changed"));
+    const preset = WALLPAPER_PRESETS.find(p => p.id === id);
+    onToast(`Chat wallpaper set to ${preset?.name || id}`);
+  };
+
   return (
     <div className="w-full h-full bg-[#f0f2f5] dark:bg-[#111b21] flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
       <SubviewHeader title="Chats" onBack={onBack} />
@@ -153,6 +177,49 @@ export const ChatsSettingsView: React.FC<{
             </div>
             <span className="text-xs font-semibold text-[#00a884]">Switch</span>
           </button>
+        </div>
+
+        {/* Chat Wallpaper Customization */}
+        <div className="bg-white dark:bg-[#111b21] border-y border-gray-100 dark:border-white/5 p-5 space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008069] dark:text-[#00a884]">
+            Chat Wallpaper
+          </p>
+          <p className="text-xs text-[#667781] dark:text-[#8696a0]">
+            Choose a preset pattern or solid color for your conversation background.
+          </p>
+          <div className="grid grid-cols-3 gap-2.5 pt-1">
+            {WALLPAPER_PRESETS.map((preset) => {
+              const isSelected = selectedWallpaper === preset.id;
+              const swatchBg = theme === 'dark' ? preset.darkBg : preset.lightBg;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSelectWallpaper(preset.id)}
+                  className={cn(
+                    "relative h-20 rounded-xl overflow-hidden border-2 flex flex-col items-center justify-center p-2 transition-all group",
+                    isSelected ? "border-[#00a884] ring-2 ring-[#00a884]/40 scale-105" : "border-gray-200 dark:border-white/10 hover:border-[#00a884]"
+                  )}
+                  style={{ backgroundColor: swatchBg }}
+                >
+                  {preset.id === 'classic-doodle' && (
+                    <div className="absolute inset-0 opacity-20 bg-repeat bg-[radial-gradient(circle,#8696a0_1px,transparent_1px)] bg-[length:12px_12px]" />
+                  )}
+                  {preset.id === 'geometric-dots' && (
+                    <div className="absolute inset-0 opacity-30 bg-repeat bg-[radial-gradient(circle,#00a884_1.5px,transparent_1.5px)] bg-[length:16px_16px]" />
+                  )}
+                  <span className="relative z-10 text-[11px] font-bold text-[#111b21] dark:text-[#e9edef] text-center drop-shadow-sm bg-white/60 dark:bg-black/60 px-1.5 py-0.5 rounded truncate max-w-full">
+                    {preset.name.split(' ')[0]}
+                  </span>
+                  {isSelected && (
+                    <div className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#00a884] text-white flex items-center justify-center shadow-md">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="bg-white dark:bg-[#111b21] border-y border-gray-100 dark:border-white/5 divide-y divide-gray-100 dark:divide-white/5">

@@ -163,23 +163,41 @@ export const ChatDetailsDrawer: React.FC<ChatDetailsDrawerProps> = ({
         });
 
         const matchedContactUids = new Set<string>();
-        const candidates = usersSnap.docs
-          .map((d) => d.data() as UserProfile)
-          .filter((u) => {
-            if (!u.uid || u.uid === profile.uid || u.uid === SANDESH_AI_BOT_ID) return false;
-            if (existingSet.has(u.uid)) return false;
-            const isSaved =
-              contactUids.has(u.uid) ||
-              (u.email ? contactEmails.has(u.email.trim().toLowerCase()) : false);
-            if (isSaved) matchedContactUids.add(u.uid);
-            return true;
-          })
-          .sort((a, b) => {
-            const aSaved = matchedContactUids.has(a.uid) ? 0 : 1;
-            const bSaved = matchedContactUids.has(b.uid) ? 0 : 1;
-            if (aSaved !== bSaved) return aSaved - bSaved;
-            return (a.displayName || '').localeCompare(b.displayName || '');
-          });
+        const candidates: UserProfile[] = [];
+
+        usersSnap.docs.forEach((d) => {
+          const u = d.data() as UserProfile;
+          if (!u.uid || u.uid === profile.uid || u.uid === SANDESH_AI_BOT_ID) return;
+          if (existingSet.has(u.uid)) return;
+          const emailLower = (u.email || '').trim().toLowerCase();
+          const isSaved =
+            contactUids.has(u.uid) ||
+            (emailLower ? contactEmails.has(emailLower) : false);
+          if (isSaved) {
+            matchedContactUids.add(u.uid);
+            candidates.push(u);
+          }
+        });
+
+        // Also add any saved contact with UID that wasn't in usersSnap
+        contactsSnap.docs.forEach((d) => {
+          const data = d.data();
+          const uid = data.uid || d.id;
+          if (uid && !existingSet.has(uid) && uid !== profile.uid && uid !== SANDESH_AI_BOT_ID && !matchedContactUids.has(uid)) {
+            matchedContactUids.add(uid);
+            candidates.push({
+              uid,
+              displayName: [data.firstName, data.lastName].filter(Boolean).join(' ') || 'Contact',
+              email: data.email || '',
+              phoneNumber: data.phoneNumber || '',
+              photoURL: data.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(data.firstName || 'Contact')}&background=00a884&color=fff`,
+              status: 'Available on Sandesh',
+              isOnline: false,
+            });
+          }
+        });
+
+        candidates.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
 
         setSavedContactUids(matchedContactUids);
         setAvailableUsers(candidates);
@@ -1099,7 +1117,7 @@ export const ChatDetailsDrawer: React.FC<ChatDetailsDrawerProps> = ({
                 <input
                   type="text"
                   autoFocus
-                  placeholder="Search contacts or Sandesh users..."
+                  placeholder="Search contacts..."
                   value={memberSearch}
                   onChange={(e) => setMemberSearch(e.target.value)}
                   className="flex-1 bg-transparent outline-none text-sm text-[#111b21] dark:text-[#e9edef] placeholder:text-[#667781]"

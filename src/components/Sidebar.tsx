@@ -1313,14 +1313,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const savedContactUsers = Array.from(
       new Map(
         personalContacts
-          .map((c) => resolveContactUser(c))
+          .map((c) => {
+            const live = resolveContactUser(c);
+            if (live) return live;
+            if (c.uid && c.uid !== profile?.uid && c.uid !== SANDESH_AI_BOT_ID) {
+              return {
+                uid: c.uid,
+                displayName: [c.firstName, c.lastName].filter(Boolean).join(" ") || "Contact",
+                email: c.email || "",
+                phoneNumber: c.phoneNumber || "",
+                photoURL: c.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(c.firstName || "Contact")}&background=00a884&color=fff`,
+                status: "Available on Sandesh",
+                isOnline: false,
+              } as UserProfile;
+            }
+            return undefined;
+          })
           .filter((u): u is UserProfile => Boolean(u && u.uid !== profile?.uid && u.uid !== SANDESH_AI_BOT_ID))
           .map((u) => [u.uid, u]),
       ).values(),
-    );
-    const savedIds = new Set(savedContactUsers.map((u) => u.uid));
-    const otherSandeshUsers = allUsers.filter(
-      (u) => u.uid !== profile?.uid && u.uid !== SANDESH_AI_BOT_ID && !savedIds.has(u.uid),
     );
 
     const matchesQuery = (u: UserProfile) => {
@@ -1334,7 +1345,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
 
     const filteredSaved = savedContactUsers.filter(matchesQuery);
-    const filteredOther = otherSandeshUsers.filter(matchesQuery);
 
     const renderSelectableRow = (user: UserProfile) => {
       const isSelected = Boolean(selectedGroupMembers.find((u) => u.uid === user.uid));
@@ -1400,7 +1410,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </h2>
             <span className="text-white/80 text-xs font-medium">
               {selectedGroupMembers.length > 0
-                ? `${selectedGroupMembers.length} of ${savedContactUsers.length + otherSandeshUsers.length} selected`
+                ? `${selectedGroupMembers.length} of ${savedContactUsers.length} selected`
                 : "Select contacts to invite · Step 1 of 2"}
             </span>
           </div>
@@ -1458,17 +1468,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
 
-          {filteredSaved.length === 0 && filteredOther.length === 0 ? (
+          {filteredSaved.length === 0 ? (
             <div className="px-6 py-10 text-center space-y-3">
               <p className="text-sm font-medium text-[#111b21] dark:text-[#e9edef]">
                 {queryLower
-                  ? "No matching contacts or users found"
-                  : "No other Sandesh users found yet"}
+                  ? "No matching contacts found"
+                  : "No contacts saved yet"}
               </p>
               <p className="text-xs text-[#667781] dark:text-[#8696a0]">
                 {queryLower
                   ? "Try a different name, email, or phone number."
-                  : "Add contacts first or wait for friends to sign in to Sandesh."}
+                  : "Add contacts first to invite them to groups, or share a group invite link."}
               </p>
               {!queryLower && (
                 <button
@@ -1482,25 +1492,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
             </div>
           ) : (
-            <>
-              {filteredSaved.length > 0 && (
-                <div className="py-1">
-                  <p className="px-5 py-2.5 text-[12px] text-[#00a884] font-bold uppercase tracking-wider">
-                    Contacts on Sandesh ({filteredSaved.length})
-                  </p>
-                  {filteredSaved.map(renderSelectableRow)}
-                </div>
-              )}
-
-              {filteredOther.length > 0 && (
-                <div className="py-1 border-t border-gray-100 dark:border-white/5">
-                  <p className="px-5 py-2.5 text-[12px] text-[#667781] dark:text-[#8696a0] font-bold uppercase tracking-wider">
-                    People on Sandesh ({filteredOther.length})
-                  </p>
-                  {filteredOther.map(renderSelectableRow)}
-                </div>
-              )}
-            </>
+            <div className="py-1">
+              <p className="px-5 py-2.5 text-[12px] text-[#00a884] font-bold uppercase tracking-wider">
+                Contacts ({filteredSaved.length})
+              </p>
+              {filteredSaved.map(renderSelectableRow)}
+            </div>
           )}
         </div>
 
